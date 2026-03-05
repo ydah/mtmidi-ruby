@@ -1,39 +1,140 @@
-# Mtmidi
+# rtmidi-ruby
 
-TODO: Delete this and the text below, and describe your gem
+`rtmidi-ruby` is a Ruby FFI binding for the RtMidi C API (`rtmidi_c.h`).
+It provides:
 
-Welcome to your new gem! In this directory, you'll find the files you need to be able to package up your Ruby library into a gem. Put your Ruby code in the file `lib/mtmidi`. To experiment with that code, run `bin/console` for an interactive prompt.
+- full low-level bindings via `Rtmidi::Native`
+- high-level, Ruby-idiomatic `Rtmidi::MidiIn` / `Rtmidi::MidiOut`
+- callback and polling based MIDI input
+- cross-platform support (macOS, Linux, Windows) through system `librtmidi`
 
 ## Installation
 
-TODO: Replace `UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG` with your gem name right after releasing it to RubyGems.org. Please do not do it earlier due to security reasons. Alternatively, replace this section with instructions to install your gem from git if you don't plan to release to RubyGems.org.
+Add this line to your application's Gemfile:
 
-Install the gem and add to the application's Gemfile by executing:
-
-```bash
-bundle add UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG
+```ruby
+gem "rtmidi-ruby"
 ```
 
-If bundler is not being used to manage dependencies, install the gem by executing:
+And then execute:
 
 ```bash
-gem install UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG
+bundle install
 ```
+
+Or install it yourself as:
+
+```bash
+gem install rtmidi-ruby
+```
+
+## System library requirement
+
+This gem loads an installed `librtmidi`.
+
+- macOS: `brew install rtmidi`
+- Ubuntu/Debian: `sudo apt install librtmidi-dev`
+- Fedora: `sudo dnf install rtmidi-devel`
+- Arch: `sudo pacman -S rtmidi`
+- Windows: install RtMidi DLL and place it on `PATH`
+
+You can also set `RTMIDI_LIB_PATH` to an explicit library path.
 
 ## Usage
 
-TODO: Write usage instructions here
+### List ports
+
+```ruby
+require "rtmidi"
+
+puts "RtMidi version: #{Rtmidi.version}"
+puts "Compiled APIs: #{Rtmidi.compiled_apis.inspect}"
+
+out = Rtmidi::MidiOut.new
+puts "Output ports:"
+out.port_names.each_with_index { |name, i| puts "  #{i}: #{name}" }
+out.close
+
+input = Rtmidi::MidiIn.new
+puts "Input ports:"
+input.port_names.each_with_index { |name, i| puts "  #{i}: #{name}" }
+input.close
+```
+
+### Send Note On/Off
+
+```ruby
+require "rtmidi"
+
+out = Rtmidi::MidiOut.new
+out.open_port(0)
+out.note_on(0, 60, 100)
+sleep 0.5
+out.note_off(0, 60)
+out.close
+```
+
+### Receive with callback
+
+```ruby
+require "rtmidi"
+
+midi_in = Rtmidi::MidiIn.new
+midi_in.ignore_types(sysex: false, timing: false, active_sensing: false)
+midi_in.open_port(0)
+
+midi_in.on_message do |message, timestamp|
+  puts "#{timestamp}: #{message.inspect}"
+end
+
+sleep
+ensure
+  midi_in&.close
+```
+
+### Receive with polling
+
+```ruby
+require "rtmidi"
+
+midi_in = Rtmidi::MidiIn.new
+midi_in.open_port(0)
+
+loop do
+  packet = midi_in.get_message
+  next if packet.nil?
+
+  message, timestamp = packet
+  puts "#{timestamp}: #{message.inspect}"
+end
+ensure
+  midi_in&.close
+```
+
+### Low-level API
+
+```ruby
+require "rtmidi"
+
+handle = Rtmidi::Native.rtmidi_out_create_default
+count = Rtmidi::Native.rtmidi_get_port_count(handle)
+puts "#{count} output ports found"
+Rtmidi::Native.rtmidi_out_free(handle)
+```
+
+## Callback notes
+
+- Keep callback processing lightweight.
+- For heavy work, forward events to a `Queue` and process in another thread.
+- Do not call `close` / `close_port` from inside the input callback.
 
 ## Development
 
-After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake spec` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
-
-To install this gem onto your local machine, run `bundle exec rake install`. To release a new version, update the version number in `version.rb`, and then run `bundle exec rake release`, which will create a git tag for the version, push git commits and the created tag, and push the `.gem` file to [rubygems.org](https://rubygems.org).
-
-## Contributing
-
-Bug reports and pull requests are welcome on GitHub at https://github.com/[USERNAME]/mtmidi.
+```bash
+bundle install
+bundle exec rspec
+```
 
 ## License
 
-The gem is available as open source under the terms of the [MIT License](https://opensource.org/licenses/MIT).
+Released under the MIT License. See `LICENSE.txt`.
