@@ -114,7 +114,7 @@ module Rtmidi
       Rtmidi.api_display_name(current_api)
     end
 
-    def set_callback(&block)
+    def set_callback(parsed: false, &block)
       raise ArgumentError, "block required" unless block
 
       with_device_lock do
@@ -126,7 +126,8 @@ module Rtmidi
                   else
                     msg_ptr.read_array_of_uint8(msg_size.to_i)
                   end
-          block.call(bytes, timestamp)
+          payload = parsed ? Rtmidi::Message.parse(bytes) : bytes
+          block.call(payload, timestamp)
         rescue StandardError => e
           @mutex.synchronize { @last_async_error ||= e }
         end
@@ -149,7 +150,7 @@ module Rtmidi
       self
     end
 
-    def get_message
+    def get_message(parsed: false)
       with_device_lock do
         raise InvalidUseError, "get_message cannot be used while callback is set" if @message_callback
 
@@ -163,7 +164,8 @@ module Rtmidi
         size = Native.read_size_t(size_ptr)
         return nil if size.zero?
 
-        [buffer.read_array_of_uint8(size), timestamp]
+        bytes = buffer.read_array_of_uint8(size)
+        [parsed ? Rtmidi::Message.parse(bytes) : bytes, timestamp]
       end
     end
 

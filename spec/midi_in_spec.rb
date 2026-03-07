@@ -18,6 +18,18 @@ RSpec.describe Rtmidi::MidiIn do
     input&.close
   end
 
+  it "polls parsed incoming messages when requested" do
+    input = described_class.new
+    input.open_port(0)
+
+    expect(input.get_message(parsed: true)).to eq([
+      Rtmidi::Message::NoteOn.new(channel: 0, note: 64, velocity: 120),
+      0.5
+    ])
+  ensure
+    input&.close
+  end
+
   it "invokes callback with incoming message" do
     input = described_class.new
     input.open_port(0)
@@ -28,6 +40,23 @@ RSpec.describe Rtmidi::MidiIn do
     native.trigger_incoming_message([0x80, 64, 0], 1.25)
 
     expect(received).to eq([[[0x80, 64, 0], 1.25]])
+  ensure
+    input&.close
+  end
+
+  it "invokes callback with parsed messages when requested" do
+    input = described_class.new
+    input.open_port(0)
+
+    received = []
+    input.on_message(parsed: true) { |message, timestamp| received << [message, timestamp] }
+
+    native.trigger_incoming_message([0xF2, 0x01, 0x02], 1.25)
+
+    expect(received).to eq([[
+      Rtmidi::Message::SongPositionPointer.new(position: 0x01 | (0x02 << 7)),
+      1.25
+    ]])
   ensure
     input&.close
   end
