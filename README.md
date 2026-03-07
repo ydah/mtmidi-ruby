@@ -92,6 +92,19 @@ ensure
   midi_in&.close
 ```
 
+### Receive typed messages
+
+```ruby
+require "rtmidi"
+
+midi_in = Rtmidi::MidiIn.new
+midi_in.open_port(0)
+
+midi_in.on_message(parsed: true) do |message, timestamp|
+  p [message.class, message, timestamp]
+end
+```
+
 ### Receive with polling
 
 ```ruby
@@ -111,6 +124,19 @@ ensure
   midi_in&.close
 ```
 
+### Send system/common messages
+
+```ruby
+require "rtmidi"
+
+out = Rtmidi::MidiOut.new
+out.open_port(0)
+out.sysex([0x7D, 0x01])
+out.song_select(3)
+out.start
+out.nrpn(0, 0x1234, 0x0567)
+```
+
 ### Low-level API
 
 ```ruby
@@ -127,6 +153,7 @@ Rtmidi::Native.rtmidi_out_free(handle)
 - Keep callback processing lightweight.
 - For heavy work, forward events to a `Queue` and process in another thread.
 - Do not call `close` / `close_port` from inside the input callback.
+- `parsed: true` converts raw bytes to `Rtmidi::Message::*` structs before yielding.
 
 ## Development
 

@@ -74,6 +74,22 @@ RSpec.describe Rtmidi::MidiOut do
     out&.close
   end
 
+  it "builds NRPN helper messages" do
+    out = described_class.new
+    out.open_port(0)
+
+    out.nrpn(2, 0x1234, 0x0567)
+
+    expect(native.sent_messages).to eq([
+      [0xB2, 99, 0x24],
+      [0xB2, 98, 0x34],
+      [0xB2, 6, 0x0A],
+      [0xB2, 38, 0x67]
+    ])
+  ensure
+    out&.close
+  end
+
   it "raises when sending without an open port" do
     out = described_class.new
 

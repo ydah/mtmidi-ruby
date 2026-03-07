@@ -223,6 +223,17 @@ module Rtmidi
       send_message(Rtmidi::Message::SystemReset.new)
     end
 
+    def nrpn(channel, parameter, value)
+      parameter_number = normalize_range(parameter, 0, 16_383, "parameter")
+      data_value = normalize_range(value, 0, 16_383, "value")
+
+      control_change(channel, 99, (parameter_number >> 7) & 0x7F)
+      control_change(channel, 98, parameter_number & 0x7F)
+      control_change(channel, 6, (data_value >> 7) & 0x7F)
+      control_change(channel, 38, data_value & 0x7F)
+      self
+    end
+
     def on_error(&block)
       raise ArgumentError, "block required" unless block
 
