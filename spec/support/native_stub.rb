@@ -4,11 +4,18 @@ module SpecSupport
   class NativeStub
     attr_reader :sent_messages, :ignore_types_args
 
-    def initialize(ports: ["Port 0", "Port 1"], current_api: :macosx_core, polled_message: [0x90, 60, 100], polled_timestamp: 0.125)
+    def initialize(
+      ports: ["Port 0", "Port 1"],
+      current_api: :macosx_core,
+      polled_message: [0x90, 60, 100],
+      polled_timestamp: 0.125,
+      error_callback_supported: true
+    )
       @ports = ports
       @current_api = current_api
       @polled_message = polled_message
       @polled_timestamp = polled_timestamp
+      @error_callback_supported = error_callback_supported
 
       @sent_messages = []
       @ignore_types_args = nil
@@ -29,6 +36,12 @@ module SpecSupport
     end
 
     def check_error(_handle)
+      true
+    end
+
+    def function_available?(name)
+      return @error_callback_supported if name.to_sym == :rtmidi_set_error_callback
+
       true
     end
 

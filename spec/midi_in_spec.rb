@@ -89,4 +89,20 @@ RSpec.describe Rtmidi::MidiIn do
   ensure
     input&.close
   end
+
+  it "works when native error callbacks are unavailable" do
+    native_without_error_callback = SpecSupport::NativeStub.new(
+      polled_message: [0x90, 64, 120],
+      polled_timestamp: 0.5,
+      error_callback_supported: false
+    )
+    stub_const("Rtmidi::Native", native_without_error_callback)
+
+    input = described_class.new
+    input.open_port(0)
+
+    expect(input.get_message).to eq([[0x90, 64, 120], 0.5])
+  ensure
+    input&.close
+  end
 end

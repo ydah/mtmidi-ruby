@@ -116,4 +116,17 @@ RSpec.describe Rtmidi::MidiOut do
   ensure
     out&.close
   end
+
+  it "works when native error callbacks are unavailable" do
+    native_without_error_callback = SpecSupport::NativeStub.new(error_callback_supported: false)
+    stub_const("Rtmidi::Native", native_without_error_callback)
+
+    out = described_class.new
+    out.open_port(0)
+    out.send_message([0x90, 60, 127])
+
+    expect(native_without_error_callback.sent_messages.last).to eq([0x90, 60, 127])
+  ensure
+    out&.close
+  end
 end

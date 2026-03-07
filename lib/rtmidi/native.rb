@@ -27,8 +27,7 @@ module Rtmidi
 
     class Wrapper < FFI::Struct
       layout :ptr, :pointer,
-             :callback_proxy, :pointer,
-             :error_callback_proxy, :pointer,
+             :data, :pointer,
              :ok, :bool,
              :msg, :pointer
     end
@@ -90,8 +89,13 @@ module Rtmidi
       rtmidi_out_send_message: [[:pointer, :pointer, :int], :int]
     }.freeze
 
+    OPTIONAL_FUNCTIONS = [
+      :rtmidi_set_error_callback
+    ].freeze
+
     @loaded = false
     @load_error = nil
+    @available_functions = [].freeze
 
     class << self
       def loaded?
@@ -132,6 +136,10 @@ module Rtmidi
         raise Rtmidi::Error, message
       end
 
+      def function_available?(name)
+        @available_functions.include?(name.to_sym)
+      end
+
       private
 
       def library_candidates
@@ -141,6 +149,10 @@ module Rtmidi
         candidates.concat(DEFAULT_LIBRARIES)
         candidates.uniq
       end
+
+      def load_error_with_original(error)
+        LoadError.new("#{LOAD_ERROR_MESSAGE}\nOriginal error: #{error.message}")
+      end
     end
 
     begin
@@ -148,14 +160,34 @@ module Rtmidi
       @loaded = true
     rescue LoadError => e
       @loaded = false
-      @load_error = LoadError.new("#{LOAD_ERROR_MESSAGE}\nOriginal error: #{e.message}")
+      @load_error = load_error_with_original(e)
     end
 
     if @loaded
-      FUNCTION_SIGNATURES.each do |name, signature|
-        attach_function(name, signature[0], signature[1])
+      begin
+        available_functions = []
+
+        FUNCTION_SIGNATURES.each do |name, signature|
+          attach_function(name, signature[0], signature[1])
+          available_functions << name
+        rescue FFI::NotFoundError => e
+          raise e unless OPTIONAL_FUNCTIONS.include?(name)
+        end
+
+        @available_functions = available_functions.freeze
+        (OPTIONAL_FUNCTIONS - available_functions).each do |name|
+          define_singleton_method(name) do |*_args|
+            raise NotImplementedError, "RtMidi function #{name} is not available in the loaded librtmidi"
+          end
+        end
+      rescue FFI::NotFoundError => e
+        @loaded = false
+        @available_functions = [].freeze
+        @load_error = load_error_with_original(e)
       end
-    else
+    end
+
+    unless @loaded
       FUNCTION_SIGNATURES.each_key do |name|
         define_singleton_method(name) do |*_args|
           ensure_loaded!

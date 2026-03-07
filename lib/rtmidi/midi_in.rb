@@ -216,6 +216,8 @@ module Rtmidi
     private
 
     def setup_error_callback
+      return unless Native.function_available?(:rtmidi_set_error_callback)
+
       @error_callback = proc do |type, error_text, _user_data|
         callback = @mutex.synchronize { @user_error_callback }
 
