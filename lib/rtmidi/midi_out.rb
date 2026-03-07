@@ -124,6 +124,10 @@ module Rtmidi
       self
     end
 
+    def sysex(data)
+      send_message(Rtmidi::Message::SysEx.new(data: data))
+    end
+
     def note_on(channel, note, velocity)
       send_message([
         status_byte(0x90, channel),
@@ -177,6 +181,46 @@ module Rtmidi
         data_byte(note, "note"),
         data_byte(pressure, "pressure")
       ])
+    end
+
+    def time_code_quarter_frame(message_type, value)
+      send_message(Rtmidi::Message::TimeCodeQuarterFrame.new(message_type: message_type, value: value))
+    end
+
+    def song_position_pointer(position)
+      send_message(Rtmidi::Message::SongPositionPointer.new(position: position))
+    end
+
+    def song_select(song)
+      send_message(Rtmidi::Message::SongSelect.new(song: song))
+    end
+
+    def tune_request
+      send_message(Rtmidi::Message::TuneRequest.new)
+    end
+
+    def timing_clock
+      send_message(Rtmidi::Message::TimingClock.new)
+    end
+
+    def start
+      send_message(Rtmidi::Message::Start.new)
+    end
+
+    def continue
+      send_message(Rtmidi::Message::Continue.new)
+    end
+
+    def stop
+      send_message(Rtmidi::Message::Stop.new)
+    end
+
+    def active_sensing
+      send_message(Rtmidi::Message::ActiveSensing.new)
+    end
+
+    def system_reset
+      send_message(Rtmidi::Message::SystemReset.new)
     end
 
     def on_error(&block)
@@ -277,13 +321,7 @@ module Rtmidi
     end
 
     def normalize_message(message)
-      unless message.is_a?(Array) && !message.empty?
-        raise ArgumentError, "message must be a non-empty Array"
-      end
-
-      message.each_with_index.map do |byte, index|
-        normalize_range(byte, 0, 255, "message[#{index}]")
-      end
+      Rtmidi::Message.serialize(message)
     end
 
     def status_byte(base, channel)

@@ -19,6 +19,16 @@ RSpec.describe Rtmidi::MidiOut do
     out&.close
   end
 
+  it "sends typed messages" do
+    out = described_class.new
+    out.open_port(0)
+    out.send_message(Rtmidi::Message::ProgramChange.new(channel: 1, program: 10))
+
+    expect(native.sent_messages.last).to eq([0xC1, 10])
+  ensure
+    out&.close
+  end
+
   it "builds note on/off helper messages" do
     out = described_class.new
     out.open_port(0)
@@ -27,6 +37,39 @@ RSpec.describe Rtmidi::MidiOut do
     out.note_off(0, 60, velocity: 64)
 
     expect(native.sent_messages).to include([0x90, 60, 100], [0x80, 60, 64])
+  ensure
+    out&.close
+  end
+
+  it "builds system common and realtime helper messages" do
+    out = described_class.new
+    out.open_port(0)
+
+    out.sysex([0x7D, 0x01])
+    out.time_code_quarter_frame(2, 15)
+    out.song_position_pointer(0x201)
+    out.song_select(12)
+    out.tune_request
+    out.timing_clock
+    out.start
+    out.continue
+    out.stop
+    out.active_sensing
+    out.system_reset
+
+    expect(native.sent_messages).to eq([
+      [0xF0, 0x7D, 0x01, 0xF7],
+      [0xF1, 0x2F],
+      [0xF2, 0x01, 0x04],
+      [0xF3, 12],
+      [0xF6],
+      [0xF8],
+      [0xFA],
+      [0xFB],
+      [0xFC],
+      [0xFE],
+      [0xFF]
+    ])
   ensure
     out&.close
   end
