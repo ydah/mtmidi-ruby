@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reference Guide | rtmidi-ruby</title>
+  <meta name="description" content="Ruby FFI bindings for RtMidi with Ruby-idiomatic MIDI input/output, typed messages, and low-level C API access.">
+  <link rel="icon" href="../gem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Project">
+    <a class="brand" href="../"><img src="../gem.svg" width="36" height="36" alt="">rtmidi-ruby</a>
+    <a href="https://github.com/ydah/mtmidi-ruby">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main class="manual">
+  <aside><details open><summary>On this page</summary>
+<a href="#requirements">Requirements</a>
+<a href="#quick-start">Quick Start</a>
+<a href="#error-handling">Error Handling</a>
+<a href="#callback-notes">Callback Notes</a>
+<a href="#examples">Examples</a>
+</details></aside>
+  <article>
+    <h1>Reference Guide</h1>
+    <p>Examples and options from the <a href="https://github.com/ydah/mtmidi-ruby#readme">rtmidi-ruby README on main</a>. Check the <a href="https://rubygems.org/gems/rtmidi-ruby">published version</a> for release availability.</p>
+<h2 id="requirements">Requirements</h2>
+<ul>
+<li>Ruby 3.1+</li>
+<li>a system <code>librtmidi</code> that provides the RtMidi C API</li>
+</ul>
+<p>Install <code>librtmidi</code> with your package manager:</p>
+<ul>
+<li>macOS: <code>brew install rtmidi</code></li>
+<li>Ubuntu/Debian: <code>sudo apt install librtmidi-dev</code></li>
+<li>Fedora: <code>sudo dnf install rtmidi-devel</code></li>
+<li>Arch: <code>sudo pacman -S rtmidi</code></li>
+<li>Windows: install an RtMidi DLL and make sure it is on <code>PATH</code></li>
+</ul>
+<p>If the library is installed in a non-standard location, set <code>RTMIDI_LIB_PATH</code>.</p>
+<pre><code class="language-bash">RTMIDI_LIB_PATH=/path/to/librtmidi.dylib bundle exec ruby your_script.rb
+</code></pre>
+<p>Some <code>librtmidi</code> builds do not expose <code>rtmidi_set_error_callback</code>. In that case,
+normal MIDI I/O still works, but <code>on_error</code> callbacks are unavailable.</p>
+<h2 id="quick-start">Quick Start</h2>
+<pre><code class="language-ruby">require &quot;rtmidi&quot;
+
+puts &quot;RtMidi version: #{Rtmidi.version}&quot;
+puts &quot;Compiled APIs: #{Rtmidi.compiled_apis.inspect}&quot;
+</code></pre>
+<h3>List Ports</h3>
+<pre><code class="language-ruby">require &quot;rtmidi&quot;
+
+out = Rtmidi::MidiOut.new
+puts &quot;Output ports:&quot;
+out.port_names.each_with_index { |name, index| puts &quot;  #{index}: #{name}&quot; }
+out.close
+
+input = Rtmidi::MidiIn.new
+puts &quot;Input ports:&quot;
+input.port_names.each_with_index { |name, index| puts &quot;  #{index}: #{name}&quot; }
+input.close
+</code></pre>
+<h3>Send Note On/Off</h3>
+<pre><code class="language-ruby">require &quot;rtmidi&quot;
+
+out = Rtmidi::MidiOut.new
+
+if out.port_count.zero?
+  warn &quot;No output ports available.&quot;
+else
+  begin
+    out.open_port(0)
+    out.note_on(0, 60, 100)
+    sleep 0.5
+    out.note_off(0, 60)
+  ensure
+    out.close
+  end
+end
+</code></pre>
+<h3>Receive With Callback</h3>
+<pre><code class="language-ruby">require &quot;rtmidi&quot;
+
+midi_in = Rtmidi::MidiIn.new
+
+if midi_in.port_count.zero?
+  warn &quot;No input ports available.&quot;
+  midi_in.close
+  exit 0
+end
+
+begin
+  midi_in.ignore_types(sysex: false, timing: false, active_sensing: false)
+  midi_in.open_port(0)
+
+  midi_in.on_message do |message, timestamp|
+    puts &quot;#{timestamp}: #{message.map { |byte| format('%02X', byte) }.join(' ')}&quot;
+  end
+
+  puts &quot;Listening... (Ctrl-C to quit)&quot;
+  sleep
+ensure
+  midi_in&amp;.close
+end
+</code></pre>
+<h3>Receive With Polling</h3>
+<pre><code class="language-ruby">require &quot;rtmidi&quot;
+
+midi_in = Rtmidi::MidiIn.new
+
+if midi_in.port_count.zero?
+  warn &quot;No input ports available.&quot;
+  midi_in.close
+  exit 0
+end
+
+begin
+  midi_in.open_port(0)
+
+  loop do
+    packet = midi_in.get_message
+    next if packet.nil?
+
+    message, timestamp = packet
+    puts &quot;#{timestamp}: #{message.inspect}&quot;
+
+    sleep 0.001
+  end
+ensure
+  midi_in&amp;.close
+end
+</code></pre>
+<h3>Typed Messages</h3>
+<p><code>Rtmidi::Message</code> can parse raw bytes into typed structs and <code>MidiOut#send_message</code>
+accepts either raw byte arrays or typed messages.</p>
+<pre><code class="language-ruby">require &quot;rtmidi&quot;
+
+message = Rtmidi::Message.parse([0x92, 64, 96])
+p message
+# =&gt; #&lt;struct Rtmidi::Message::NoteOn channel=2, note=64, velocity=96&gt;
+
+out = Rtmidi::MidiOut.new
+
+if out.port_count.zero?
+  warn &quot;No output ports available.&quot;
+else
+  begin
+    out.open_port(0)
+    out.send_message(Rtmidi::Message::ProgramChange.new(channel: 1, program: 10))
+  ensure
+    out.close
+  end
+end
+</code></pre>
+<p>For typed input callbacks:</p>
+<pre><code class="language-ruby">midi_in.on_message(parsed: true) do |message, timestamp|
+  p [message.class, message, timestamp]
+end
+</code></pre>
+<h3>System/Common and Realtime Helpers</h3>
+<p><code>Rtmidi::MidiOut</code> includes helpers for common output messages:</p>
+<ul>
+<li><code>sysex</code></li>
+<li><code>control_change</code></li>
+<li><code>program_change</code></li>
+<li><code>pitch_bend</code></li>
+<li><code>channel_aftertouch</code></li>
+<li><code>poly_aftertouch</code></li>
+<li><code>time_code_quarter_frame</code></li>
+<li><code>song_position_pointer</code></li>
+<li><code>song_select</code></li>
+<li><code>tune_request</code></li>
+<li><code>timing_clock</code></li>
+<li><code>start</code></li>
+<li><code>continue</code></li>
+<li><code>stop</code></li>
+<li><code>active_sensing</code></li>
+<li><code>system_reset</code></li>
+<li><code>nrpn</code></li>
+</ul>
+<p>Example:</p>
+<pre><code class="language-ruby">require &quot;rtmidi&quot;
+
+out = Rtmidi::MidiOut.new
+
+if out.port_count.zero?
+  warn &quot;No output ports available.&quot;
+else
+  begin
+    out.open_port(0)
+    out.sysex([0x7D, 0x01])
+    out.song_select(3)
+    out.start
+    out.nrpn(0, 0x1234, 0x0567)
+  ensure
+    out.close
+  end
+end
+</code></pre>
+<h3>Virtual Ports</h3>
+<pre><code class="language-ruby">require &quot;rtmidi&quot;
+
+midi_in = Rtmidi::MidiIn.new
+midi_out = Rtmidi::MidiOut.new
+
+begin
+  midi_in.open_virtual_port(name: &quot;Rtmidi Ruby Virtual In&quot;)
+  midi_out.open_virtual_port(name: &quot;Rtmidi Ruby Virtual Out&quot;)
+
+  puts &quot;Virtual ports opened.&quot;
+  sleep
+ensure
+  midi_out&amp;.close
+  midi_in&amp;.close
+end
+</code></pre>
+<h3>Low-Level C API</h3>
+<pre><code class="language-ruby">require &quot;rtmidi&quot;
+
+handle = nil
+
+begin
+  handle = Rtmidi::Native.rtmidi_out_create_default
+  Rtmidi::Native.check_error(handle)
+
+  count = Rtmidi::Native.rtmidi_get_port_count(handle)
+  Rtmidi::Native.check_error(handle)
+
+  puts &quot;#{count} output ports found&quot;
+ensure
+  Rtmidi::Native.rtmidi_out_free(handle) if handle &amp;&amp; !handle.null?
+end
+</code></pre>
+<h2 id="error-handling">Error Handling</h2>
+<p>Synchronous operations raise <code>Rtmidi::Error</code> subclasses where possible, including:</p>
+<ul>
+<li><code>Rtmidi::NoDevicesError</code></li>
+<li><code>Rtmidi::InvalidPortError</code></li>
+<li><code>Rtmidi::InvalidUseError</code></li>
+<li><code>Rtmidi::DriverError</code></li>
+</ul>
+<p>Validation failures use <code>ArgumentError</code>.</p>
+<p>If a callback raises, the exception is stored and surfaced on the next locked API call.</p>
+<h2 id="callback-notes">Callback Notes</h2>
+<ul>
+<li>Keep callback processing lightweight.</li>
+<li>For heavier work, pass the event to a <code>Queue</code> and handle it in another thread.</li>
+<li>Do not call <code>close</code> or <code>close_port</code> from inside an input callback.</li>
+<li><code>parsed: true</code> yields <code>Rtmidi::Message::*</code> structs instead of raw byte arrays.</li>
+</ul>
+<h2 id="examples">Examples</h2>
+<p>The repository includes runnable examples in <a href="https://github.com/ydah/mtmidi-ruby/blob/main/examples"><code>examples/</code></a>:</p>
+<ul>
+<li><code>examples/list_ports.rb</code></li>
+<li><code>examples/send_note.rb</code></li>
+<li><code>examples/sysex_send.rb</code></li>
+<li><code>examples/receive_callback.rb</code></li>
+<li><code>examples/receive_polling.rb</code></li>
+<li><code>examples/virtual_port.rb</code></li>
+</ul>
+<p>Run them against the local checkout with:</p>
+<pre><code class="language-bash">bundle exec ruby -Ilib examples/list_ports.rb
+</code></pre>
+  </article>
+</main>
+<footer>
+  <a href="https://rubygems.org/gems/rtmidi-ruby">RubyGems</a>
+  <a href="https://github.com/ydah/mtmidi-ruby#readme">README</a>
+  <a href="https://github.com/ydah/mtmidi-ruby/issues">Issues</a>
+</footer>
+</body>
+</html>
